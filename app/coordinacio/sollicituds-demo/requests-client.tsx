@@ -40,6 +40,11 @@ export default function DemoRequestsClient({
       setBusyId("");
       return;
     }
+    if (!body.activationPath) {
+      setMessages((current) => ({ ...current, [requestId]: body.message }));
+      setBusyId("");
+      return;
+    }
     const link = new URL(body.activationPath, window.location.origin).toString();
     setLinks((current) => ({ ...current, [requestId]: link }));
     setMessages((current) => ({

@@ -3,12 +3,14 @@ import { z } from "zod";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { syncGoogleCalendar, syncGoogleClassroom } from "@/lib/google";
 import { can, PERMISSIONS } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const schema = z.object({ target: z.enum(["classroom", "calendar"]) });
 
 export async function POST(request: NextRequest) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.MANAGE_INTEGRATIONS)) {
     return NextResponse.json({ error: "No tens permís per sincronitzar integracions." }, { status: 403 });
   }

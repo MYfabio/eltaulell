@@ -4,6 +4,7 @@ import { boardAccessErrorResponse } from "@/lib/access-http";
 import { votePoll } from "@/lib/board-store";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { can, PERMISSIONS } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const voteSchema = z.object({
   optionId: z.string().min(1).max(100),
@@ -17,6 +18,7 @@ export async function POST(
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   if (!can(viewer, PERMISSIONS.VOTE_POLL)) {
     return NextResponse.json(

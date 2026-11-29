@@ -134,7 +134,8 @@ export default function TutoringDashboard({ dashboard }: { dashboard: LearningDa
               <strong>Analítica anònima per defecte</strong>
               <span>
                 Tutoria només veu totals del grup. No es desen en aquesta vista noms,
-                textos de preguntes, respostes ni historials individuals.
+                textos de preguntes, respostes ni historials individuals. Excepció: si es detecta
+                una possible urgència, tutoria i coordinació reben un avís amb el nom, sense el text.
               </span>
             </div>
 

@@ -4,6 +4,7 @@ import { getActorId, getSchoolForAdmin } from "@/lib/admin";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { db } from "@/lib/db";
 import { can, PERMISSIONS } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const createGroupSchema = z.object({
   name: z.string().trim().min(1).max(50),
@@ -15,6 +16,7 @@ const createGroupSchema = z.object({
 export async function POST(request: NextRequest) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.MANAGE_GROUPS)) {
     return NextResponse.json({ error: "No tens permís per gestionar grups." }, { status: 403 });
   }

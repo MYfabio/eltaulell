@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { db, type DatabaseClient } from "@/lib/db";
 import { createPasswordHash, passwordMatches } from "@/lib/credential-policy";
 import type { AppRole } from "@/lib/permissions";
+import { activatesAtLogin, canShareActivationLink } from "@/lib/invitation-policy";
 
 const INVITATION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -26,6 +27,7 @@ export type AccountInvitationPreview = {
   schoolName: string;
   expiresAt: Date;
   available: boolean;
+  hasPassword: boolean;
 };
 
 function tokenHash(token: string) {
@@ -61,6 +63,25 @@ export async function issueAccountInvitation(
   return { invitationId: invitation.id as string, token, expiresAt };
 }
 
+/** Es pot ensenyar l'enllaç d'activació a qui administra aquest centre? */
+export async function activationLinkAccess(
+  database: DatabaseClient,
+  data: { userId: string; schoolId: string },
+) {
+  const credential = await database.passwordCredential.findUnique({ where: { userId: data.userId } });
+  const memberships = await database.schoolMembership.findMany({
+    where: { userId: data.userId },
+  }) as Array<{ schoolId: string }>;
+  const platformAdmin = await database.platformAdmin.findFirst({ where: { userId: data.userId } });
+  const hasPassword = Boolean(credential);
+  const share = canShareActivationLink({
+    hasPassword,
+    otherSchools: memberships.filter((membership) => membership.schoolId !== data.schoolId).length,
+    isPlatformAdmin: Boolean(platformAdmin),
+  });
+  return { share, hasPassword: hasPassword || Boolean(platformAdmin) };
+}
+
 export async function inspectAccountInvitation(
   token: string,
 ): Promise<AccountInvitationPreview | null> {
@@ -71,7 +92,16 @@ export async function inspectAccountInvitation(
   });
   if (!invitation) return null;
 
+  const user = await db.user.findUnique({
+    where: { email: invitation.email.toLowerCase() },
+    select: { id: true },
+  });
+  const credential = user
+    ? await db.passwordCredential.findUnique({ where: { userId: user.id } })
+    : null;
+
   return {
+    hasPassword: Boolean(credential),
     email: invitation.email,
     schoolName: invitation.school.name,
     expiresAt: invitation.expiresAt,
@@ -82,10 +112,30 @@ export async function inspectAccountInvitation(
   };
 }
 
-export async function activateAccount(token: string, password: string) {
-  if (!passwordIsStrongEnough(password)) return { error: "WEAK_PASSWORD" } as const;
-  const passwordHash = createPasswordHash(password);
+/** Comprova la contrasenya d'un compte existent i compta els errors (bloqueig). */
+async function checkExistingPassword(
+  database: DatabaseClient,
+  credential: { id: string; passwordHash: string; failedAttempts: number; lockedUntil: Date | null },
+  password: string,
+) {
+  if (credential.lockedUntil && credential.lockedUntil.getTime() > Date.now()) return "LOCKED" as const;
+  if (passwordMatches(password, credential.passwordHash)) return "OK" as const;
 
+  const failedAttempts = credential.failedAttempts + 1;
+  await database.passwordCredential.update({
+    where: { id: credential.id },
+    data: {
+      failedAttempts,
+      lockedUntil:
+        failedAttempts >= MAX_FAILED_ATTEMPTS
+          ? new Date(Date.now() + LOCK_DURATION_MS)
+          : null,
+    },
+  });
+  return failedAttempts >= MAX_FAILED_ATTEMPTS ? "LOCKED" as const : "WRONG" as const;
+}
+
+export async function activateAccount(token: string, password: string) {
   const resultat = await db.$transaction(async (transaction) => {
     const invitation = await transaction.invitation.findUnique({
       where: { tokenHash: tokenHash(token) },
@@ -122,19 +172,21 @@ export async function activateAccount(token: string, password: string) {
       return { error: "INVALID_INVITATION" } as const;
     }
 
-    await transaction.passwordCredential.upsert({
+    // Un compte que ja té contrasenya no la canvia mai per una invitació: cal saber-la.
+    const credential = await transaction.passwordCredential.findUnique({
       where: { userId: user.id },
-      update: {
-        passwordHash,
-        failedAttempts: 0,
-        lockedUntil: null,
-        passwordSetAt: new Date(),
-      },
-      create: {
-        userId: user.id,
-        passwordHash,
-      },
     });
+    if (credential) {
+      const check = await checkExistingPassword(transaction, credential, password);
+      if (check !== "OK") return { error: "WRONG_PASSWORD" } as const;
+    } else {
+      if (!passwordIsStrongEnough(password)) return { error: "WEAK_PASSWORD" } as const;
+      await transaction.passwordCredential.upsert({
+        where: { userId: user.id },
+        update: {},
+        create: { userId: user.id, passwordHash: createPasswordHash(password) },
+      });
+    }
     await transaction.schoolMembership.update({
       where: { id: membership.id },
       data: { status: "ACTIVE" },
@@ -170,6 +222,43 @@ export async function activateAccount(token: string, password: string) {
   return resultat;
 }
 
+/** Accessos afegits a un compte que ja existia: s'activen quan la persona entra. */
+async function acceptPendingMemberships(userId: string, email: string, passwordSetAt: Date) {
+  const pending = await db.schoolMembership.findMany({
+    where: { userId, status: "INVITED" },
+  }) as Array<{ id: string; schoolId: string; role: AppRole }>;
+  for (const membership of pending) {
+    const invitations = await db.invitation.findMany({
+      where: { schoolId: membership.schoolId, email, acceptedAt: null },
+    }) as Array<{ id: string; role: AppRole; acceptedAt: Date | null; expiresAt: Date; createdAt: Date }>;
+    const invitation = invitations.find(
+      (candidate) => candidate.role === membership.role && activatesAtLogin(candidate, passwordSetAt),
+    );
+    if (!invitation) continue;
+    await db.$transaction(async (transaction) => {
+      await transaction.schoolMembership.update({
+        where: { id: membership.id },
+        data: { status: "ACTIVE" },
+      });
+      await transaction.invitation.update({
+        where: { id: invitation.id },
+        data: { acceptedAt: new Date(), acceptedById: userId },
+      });
+      await transaction.auditLog.create({
+        data: {
+          schoolId: membership.schoolId,
+          actorId: userId,
+          action: "ACCOUNT_ACTIVATED",
+          entityType: "SchoolMembership",
+          entityId: membership.id,
+          metadata: { role: membership.role },
+        },
+      });
+    });
+    void enviarAvis({ tipus: "alta.validada", centre: dominiDe(email), datos: { rol: rolComu(membership.role) } });
+  }
+}
+
 export async function authenticateAccount(
   emailInput: string,
   password: string,
@@ -190,24 +279,11 @@ export async function authenticateAccount(
     passwordMatches(password, INVALID_ACCOUNT_HASH);
     return { error: "INVALID_CREDENTIALS" } as const;
   }
-  if (credential.lockedUntil && credential.lockedUntil.getTime() > Date.now()) {
-    return { error: "LOCKED" } as const;
+  const check = await checkExistingPassword(db, credential, password);
+  if (check !== "OK") {
+    return { error: check === "LOCKED" ? "LOCKED" : "INVALID_CREDENTIALS" } as const;
   }
-
-  if (!passwordMatches(password, credential.passwordHash)) {
-    const failedAttempts = credential.failedAttempts + 1;
-    await db.passwordCredential.update({
-      where: { id: credential.id },
-      data: {
-        failedAttempts,
-        lockedUntil:
-          failedAttempts >= MAX_FAILED_ATTEMPTS
-            ? new Date(Date.now() + LOCK_DURATION_MS)
-            : null,
-      },
-    });
-    return { error: failedAttempts >= MAX_FAILED_ATTEMPTS ? "LOCKED" : "INVALID_CREDENTIALS" } as const;
-  }
+  await acceptPendingMemberships(user.id, email, credential.passwordSetAt);
 
   const memberships = await db.schoolMembership.findMany({
     where: {

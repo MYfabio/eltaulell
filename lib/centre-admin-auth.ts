@@ -48,13 +48,27 @@ export function isConfiguredCentreAdminEmail(email: string) {
   return config ? sameText(email.trim().toLowerCase(), config.email) : false;
 }
 
+// Bloqueig del compte d'administració de centre, comú a les dues vies d'entrada.
+const MAX_FAILED_ATTEMPTS = 8;
+const LOCK_DURATION_MS = 15 * 60 * 1000;
+const failures = { count: 0, resetAt: 0 };
+
 export function verifyCentreAdminCredentials(email: string, password: string) {
   const config = configuredCentreAdmin();
   if (!config) return null;
 
   const emailMatches = sameText(email.trim().toLowerCase(), config.email);
   const validPassword = passwordMatches(password, config.passwordHash);
-  return emailMatches && validPassword ? config : null;
+  if (!emailMatches) return null;
+  if (failures.resetAt <= Date.now()) failures.count = 0;
+  if (failures.count >= MAX_FAILED_ATTEMPTS) return null;
+  if (!validPassword) {
+    failures.count += 1;
+    failures.resetAt = Date.now() + LOCK_DURATION_MS;
+    return null;
+  }
+  failures.count = 0;
+  return config;
 }
 
 function viewerFor(config: CentreAdminConfig): DemoViewer {

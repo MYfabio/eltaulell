@@ -34,17 +34,24 @@ export default async function ActivatePage({
               Activa el compte <strong>{invitation.email}</strong>. Després entraràs
               directament a l&apos;espai que correspon al teu perfil.
             </p>
+            {invitation.hasPassword && (
+              <p>
+                Aquest correu ja té contrasenya a El Taulell: escriu l&apos;actual, no en creïs una de
+                nova. Si no la recordes, <Link href="/recuperar-contrasenya">recupera-la</Link>.
+              </p>
+            )}
             <form action="/api/auth/activate" method="post">
               <input name="token" type="hidden" value={token} />
               <label>
-                Contrasenya
-                <input autoComplete="new-password" minLength={12} name="password" required type="password" />
+                {invitation.hasPassword ? "Contrasenya actual" : "Contrasenya"}
+                <input autoComplete={invitation.hasPassword ? "current-password" : "new-password"} minLength={12} name="password" required type="password" />
               </label>
               <label>
                 Repeteix la contrasenya
-                <input autoComplete="new-password" minLength={12} name="confirmation" required type="password" />
+                <input autoComplete={invitation.hasPassword ? "current-password" : "new-password"} minLength={12} name="confirmation" required type="password" />
               </label>
-              <small>Mínim 12 caràcters, amb lletres i almenys un número.</small>
+              {!invitation.hasPassword && <small>Mínim 12 caràcters, amb lletres i almenys un número.</small>}
+              {error === "current" && <p className="form-error">La contrasenya actual no és correcta o el compte està bloquejat quinze minuts.</p>}
               {error === "mismatch" && <p className="form-error">Les dues contrasenyes no coincideixen.</p>}
               {error === "password" && <p className="form-error">La contrasenya no compleix els requisits.</p>}
               {error === "expired" && <p className="form-error">La invitació ja no està disponible.</p>}

@@ -6,6 +6,9 @@ import { getViewerAccessContext } from "@/lib/access-control";
 import { classifyAiRisk, socraticInstructions, urgentSafetyResponse } from "@/lib/ai-safety";
 import { db } from "@/lib/db";
 import type { DemoViewer } from "@/lib/demo-auth";
+import { isEmailConfigured } from "@/lib/email";
+import { logSystemError } from "@/lib/observability";
+import { notifyUrgentSignal } from "@/lib/urgent-notice";
 
 type TutorRequest = {
   groupId: string;
@@ -112,7 +115,9 @@ export async function askAiTutor(viewer: DemoViewer, request: TutorRequest) {
     },
   });
   const limit = dailyLimit();
-  if (usedToday >= limit) throw new Error("AI_DAILY_LIMIT_REACHED");
+  const riskLevel = classifyAiRisk(request.message);
+  // Una urgència mai queda tallada pel límit diari: no crida la IA i sempre respon.
+  if (usedToday >= limit && riskLevel !== "URGENT") throw new Error("AI_DAILY_LIMIT_REACHED");
 
   const task = request.taskId
     ? await db.learningTask.findFirst({
@@ -130,15 +135,25 @@ export async function askAiTutor(viewer: DemoViewer, request: TutorRequest) {
       studentMembershipId: access.membershipId,
       createdAt: { gte: new Date(Date.now() - 30 * 60_000) },
     },
-  }) as Array<{ sessionKeyHash: string; taskId: string | null }>;
+  }) as Array<{ sessionKeyHash: string; taskId: string | null; riskLevel?: string }>;
   const repeatedHelpSignal = recent.filter(
     (event) => event.sessionKeyHash === hash && event.taskId === (task?.id ?? null),
   ).length >= 4;
-  const riskLevel = classifyAiRisk(request.message);
 
   let answer: string;
   if (riskLevel === "URGENT") {
     answer = urgentSafetyResponse();
+    // Un avís per alumne cada 30 minuts. Sense correu configurat no es promet res.
+    if (!recent.some((event) => event.riskLevel === "URGENT")) {
+      void notifyUrgentSignal({
+        schoolId: access.schoolId,
+        groupId: request.groupId,
+        studentName: viewer.name,
+      }).catch((error) => logSystemError({ source: "ai-tutor", code: "URGENT_NOTICE_FAILED", error, schoolId: access.schoolId }));
+      if (isEmailConfigured()) {
+        answer += " També enviem un avís a tutoria i coordinació perquè et puguin ajudar; no reben el text que has escrit.";
+      }
+    }
   } else {
     const context = task
       ? `Context de la tasca: matèria ${task.subject}; títol ${task.title}; estat ${task.status}; data límit ${task.dueAt?.toISOString() || "no indicada"}.\n\n`

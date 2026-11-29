@@ -3,6 +3,7 @@ import { isConfiguredCentreAdminEmail } from "@/lib/centre-admin-auth";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { issueDemoRequestInvitation } from "@/lib/demo-requests";
 import { sendInvitationEmail } from "@/lib/email";
+import { EXISTING_ACCOUNT_NOTICE, PENDING_ELSEWHERE_NOTICE } from "@/lib/invitation-policy";
 
 function requestOrigins(request: NextRequest) {
   const origins = new Set([request.nextUrl.origin]);
@@ -41,7 +42,12 @@ export async function POST(
     userId: result.userId,
   });
   return NextResponse.json(
-    { activationPath: result.activationPath, expiresAt: result.expiresAt },
+    {
+      ...(result.link.share
+        ? { activationPath: result.activationPath }
+        : { message: result.link.hasPassword ? EXISTING_ACCOUNT_NOTICE : PENDING_ELSEWHERE_NOTICE }),
+      expiresAt: result.expiresAt,
+    },
     { status: 201 },
   );
 }

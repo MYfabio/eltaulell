@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { askAiTutor } from "@/lib/ai-tutor";
 import { getDemoViewer } from "@/lib/demo-auth";
+import { classifyAiRisk, urgentSafetyResponse } from "@/lib/ai-safety";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const requestSchema = z.object({
   groupId: z.string().trim().min(1).max(100),
@@ -27,6 +29,12 @@ export async function POST(request: Request) {
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "La consulta no és vàlida." }, { status: 400 });
+  }
+  // Demo pública: ni IA ni dades desades, però una urgència sempre rep resposta.
+  if (isReadOnlyDemo(viewer)) {
+    return classifyAiRisk(parsed.data.message) === "URGENT"
+      ? NextResponse.json({ answer: urgentSafetyResponse(), safety: "URGENT" })
+      : demoReadOnlyResponse();
   }
   try {
     return NextResponse.json(await askAiTutor(viewer, parsed.data));

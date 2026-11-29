@@ -5,8 +5,10 @@ import { getActorId, getSchoolForAdmin } from "@/lib/admin";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { can, PERMISSIONS, type AppRole } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { issueAccountInvitation } from "@/lib/account-auth";
+import { activationLinkAccess, issueAccountInvitation } from "@/lib/account-auth";
+import { EXISTING_ACCOUNT_NOTICE, PENDING_ELSEWHERE_NOTICE } from "@/lib/invitation-policy";
 import { sendInvitationEmail } from "@/lib/email";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const createPersonSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -26,6 +28,7 @@ type GroupMemberRole = "TUTOR" | "DELEGATE" | "STUDENT";
 export async function POST(request: NextRequest) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.MANAGE_USERS)) {
     return NextResponse.json({ error: "No tens permís per gestionar persones." }, { status: 403 });
   }
@@ -55,7 +58,8 @@ export async function POST(request: NextRequest) {
     const result = await db.$transaction(async (transaction) => {
       const user = await transaction.user.upsert({
         where: { email },
-        update: { name },
+        // El compte pot ser d'un altre centre: no se li canvia el nom.
+        update: {},
         create: { name, email },
       });
 
@@ -91,7 +95,8 @@ export async function POST(request: NextRequest) {
         email,
         role,
       });
-      return { membership: created, invitation };
+      const link = await activationLinkAccess(transaction, { userId: user.id, schoolId: school.id });
+      return { membership: created, invitation, link };
     });
 
     void enviarAvis({ tipus: "alta.solicitud", centre: dominiDe(email), datos: { rol: rolComu(role) } });
@@ -105,7 +110,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         membershipId: result.membership.id,
-        activationPath,
+        ...(result.link.share
+          ? { activationPath }
+          : { message: result.link.hasPassword ? EXISTING_ACCOUNT_NOTICE : PENDING_ELSEWHERE_NOTICE }),
         expiresAt: result.invitation.expiresAt.toISOString(),
       },
       { status: 201 },

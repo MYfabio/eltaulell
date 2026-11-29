@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { issueAccountInvitation } from "@/lib/account-auth";
+import { activationLinkAccess, issueAccountInvitation } from "@/lib/account-auth";
+import { EXISTING_ACCOUNT_NOTICE, PENDING_ELSEWHERE_NOTICE } from "@/lib/invitation-policy";
 import { getActorId, getSchoolForAdmin } from "@/lib/admin";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { db } from "@/lib/db";
 import { can, PERMISSIONS } from "@/lib/permissions";
 import { sendInvitationEmail } from "@/lib/email";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 export async function POST(
   request: NextRequest,
@@ -12,6 +14,7 @@ export async function POST(
 ) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.MANAGE_USERS)) {
     return NextResponse.json({ error: "No tens permís per gestionar persones." }, { status: 403 });
   }
@@ -24,6 +27,15 @@ export async function POST(
   });
   if (!membership) {
     return NextResponse.json({ error: "No s'ha trobat aquesta persona al centre." }, { status: 404 });
+  }
+
+  const link = await activationLinkAccess(db, { userId: membership.userId, schoolId: school.id });
+  // Qui ja té contrasenya i accés (o el té suspès) no es toca: ni sessions ni estat.
+  if (link.hasPassword && membership.status !== "INVITED") {
+    return NextResponse.json(
+      { error: "Aquesta persona ja té compte. Si no recorda la contrasenya, ha de fer servir «He oblidat la contrasenya»." },
+      { status: 409 },
+    );
   }
 
   const actorId = await getActorId(viewer);
@@ -62,7 +74,9 @@ export async function POST(
     userId: membership.userId,
   });
   return NextResponse.json({
-    activationPath,
+    ...(link.share
+      ? { activationPath }
+      : { message: link.hasPassword ? EXISTING_ACCOUNT_NOTICE : PENDING_ELSEWHERE_NOTICE }),
     expiresAt: result.expiresAt.toISOString(),
   });
 }

@@ -9,6 +9,7 @@ import {
   PERMISSIONS,
   type PostKind,
 } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const postSchema = z.object({
   kind: z.enum(["NOTICE", "TASK", "ACTIVITY", "MATERIAL"]),
@@ -25,6 +26,7 @@ export async function PATCH(
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   const parsed = postSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -77,6 +79,7 @@ export async function DELETE(
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   if (!can(viewer, PERMISSIONS.MODERATE_BOARD)) {
     return NextResponse.json(

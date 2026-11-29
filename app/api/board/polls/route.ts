@@ -4,6 +4,7 @@ import { boardAccessErrorResponse } from "@/lib/access-http";
 import { createPoll, listPolls, managePoll, votePoll } from "@/lib/board-store";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { can, PERMISSIONS } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const pollSchema = z.object({
   question: z.string().trim().min(5).max(140),
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   if (!can(viewer, PERMISSIONS.CREATE_POLL)) {
     return NextResponse.json(
@@ -100,6 +102,7 @@ export async function PATCH(request: Request) {
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.MANAGE_POLL_RESULTS)) {
     return NextResponse.json(
       { error: "Només tutoria i coordinació poden validar resultats." },
@@ -150,6 +153,7 @@ export async function PUT(request: Request) {
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.VOTE_POLL)) {
     return NextResponse.json({ error: "Aquest perfil no pot votar." }, { status: 403 });
   }

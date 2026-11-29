@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { acceptGroupInvite } from "@/lib/group-invites";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const acceptSchema = z.object({
   inviteId: z.string().min(1),
@@ -23,6 +24,7 @@ const inviteErrors: Record<string, { status: number; message: string }> = {
 export async function POST(request: NextRequest) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   const parsed = acceptSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

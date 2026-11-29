@@ -51,7 +51,9 @@ export async function POST(request: NextRequest) {
     return redirectToActivation(
       request,
       token,
-      result.error === "WEAK_PASSWORD" ? "password" : "expired",
+      result.error === "WEAK_PASSWORD"
+        ? "password"
+        : result.error === "WRONG_PASSWORD" ? "current" : "expired",
     );
   }
 

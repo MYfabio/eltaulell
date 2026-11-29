@@ -112,6 +112,7 @@ export interface DatabaseClient {
   invitation: {
     create: DbMethod;
     deleteMany: DbMethod;
+    findMany: DbMethod;
     findUnique: DbMethod;
     update: DbMethod;
     updateMany: DbMethod;
@@ -1230,6 +1231,14 @@ export function createLocalDb(): DatabaseClient {
         };
         state.invitations.push(invitation);
         return invitation;
+      },
+      async findMany({ where = {} }: Row = {}) {
+        return state.invitations.filter((invitation) => {
+          if (where.schoolId && invitation.schoolId !== where.schoolId) return false;
+          if (where.email && invitation.email !== where.email) return false;
+          if (where.acceptedAt === null && invitation.acceptedAt !== null) return false;
+          return true;
+        });
       },
       async findUnique({ where, include }: Row) {
         const invitation = state.invitations.find((candidate) =>

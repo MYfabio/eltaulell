@@ -4,6 +4,7 @@ import { AccessControlError } from "@/lib/access-control";
 import { createPost } from "@/lib/board-store";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { canCreatePost, type PostKind } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const postSchema = z.object({
   kind: z.enum(["NOTICE", "TASK", "ACTIVITY", "MATERIAL"]),
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   const parsed = postSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

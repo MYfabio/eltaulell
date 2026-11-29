@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
       });
       const coordinator = await transaction.user.upsert({
         where: { email: data.coordinatorEmail },
-        update: { name: data.coordinatorName },
+        update: {},
         create: { name: data.coordinatorName, email: data.coordinatorEmail },
       });
       await transaction.schoolMembership.create({

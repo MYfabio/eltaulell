@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { deleteCalendarEvent, updateCalendarEvent } from "@/lib/calendar";
 import { getDemoViewer } from "@/lib/demo-auth";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const updateSchema = z.object({
   groupId: z.string().trim().min(1).max(100).nullable().optional(),
@@ -17,6 +18,7 @@ export async function PATCH(
 ) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dades no vàlides." }, { status: 400 });
   try {
@@ -42,6 +44,7 @@ export async function DELETE(
 ) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   try {
     const { eventId } = await params;
     await deleteCalendarEvent(viewer, eventId);

@@ -4,6 +4,7 @@ import { AccessControlError } from "@/lib/access-control";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { updateOwnLearningTaskStatus } from "@/lib/learning";
 import { updateGoogleSubmission } from "@/lib/google";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const statusSchema = z.object({
   status: z.enum(["IN_PROGRESS", "DELIVERED"]),
@@ -24,6 +25,7 @@ export async function PATCH(
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   const origin = request.headers.get("origin");
   if (origin && !allowedOrigins(request).has(origin)) {
     return NextResponse.json({ error: "Origen no permès." }, { status: 403 });

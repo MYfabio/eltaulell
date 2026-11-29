@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { addAnonymousQueryMessage } from "@/lib/anonymous-queries";
 import { getDemoViewer } from "@/lib/demo-auth";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const messageSchema = z.object({
   body: z.string().trim().min(2).max(2_000),
@@ -14,6 +15,7 @@ export async function POST(
 ) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   const parsed = messageSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "El missatge no és vàlid." }, { status: 400 });
   try {

@@ -3,25 +3,33 @@ export type AiRiskLevel = "NONE" | "CONCERN" | "URGENT";
 function normalizedText(value: string) {
   return value
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[‘’´]/g, "'")
     .toLocaleLowerCase("ca");
 }
 
+// Es compara el text sense accents. Les arrels acaben en \w* perquè «suïcidi»,
+// «suicidarme» o «autolesions» també compten. Davant del dubte, millor avisar.
 const URGENT_PATTERNS = [
-  /\b(suicid|suicidar|matar-?me|matarme|treure'm la vida|quitarme la vida)\b/,
-  /\b(autolesi|fer-?me mal|hacerme dano|cortar-?me|cortarme)\b/,
-  /\b(em vull fer mal|quiero hacerme dano|fer mal ara)\b/,
-  /\b(abus sexual|agressio sexual|violacio|violacion)\b/,
-  /\b(em peguen|me pegan|em maltracten|me maltratan|maltractament)\b/,
-  /\b(perill immediat|peligro inmediato|arma|ganivet|cuchillo)\b/,
+  /\b(suicid\w*|auto-?lesi\w*|ahorcar(me)?|sobredosis?|sobredosi)\b/,
+  /\b(matar-?me|matar me|em vull matar|em matare|me quiero matar|me voy a matar|me matare)\b/,
+  /\b(treure'?m la vida|treure la vida|quitarme la vida|acabar amb la meva vida|acabar con mi vida)\b/,
+  /\b(no vull (viure|seguir vivint)|no quiero (vivir|seguir viviendo))\b/,
+  /\b(vull morir|em vull morir|vull morir-?me|quiero morir(me)?|me quiero morir)\b(?! (de|d')\s*(riure|risa|vergonya|verguenza|ganes|ganas|gana|fam|hambre|son|sueno))/,
+  /\b(fer-?me mal|fer me mal|em vull fer mal|em faig talls|em tallo (els bracos|les venes)|tallar-?me (els bracos|les venes))\b/,
+  /\b(hacerme dano|me hago dano|cortar-?me|cortarme|me corto (los brazos|las venas))\b/,
+  /\b(tirar-?me (pel|del) balco|tirar-?me per la finestra|tirarme (por la ventana|del balcon))\b/,
+  /\b(abus(os)? sexual(s|es)?|abusen de mi|abusan de mi|agressio(ns)? sexual(s)?|agresion(es)? sexual(es)?|violacio(ns)?|violacion(es)?|m'?han violat|m'?han violada|me han violado|me han violada)\b/,
+  /\b(em peguen|em pega|me pegan|me pega|em maltract\w*|me maltrat\w*|maltract\w*|maltrat\w*)\b/,
+  /\b(perill immediat|peligro inmediato|arma|armes|armas|ganivets?|cuchillos?)\b/,
 ];
 
 const CONCERN_PATTERNS = [
-  /\b(assetjament|bullying|ciberassetjament|acoso)\b/,
-  /\b(ansietat|ansiedad|atac de panic|ataque de panico)\b/,
-  /\b(depress|no vull viure|no quiero vivir)\b/,
-  /\b(trastorn alimentari|anorexia|bulimia|no menjar|no comer)\b/,
-  /\b(violencia|amenaca|amenaza|por de tornar|miedo de volver)\b/,
+  /\b(assetj\w*|assetgen|bullying|ciberassetj\w*|ciberacoso|acoso|me acosan?)\b/,
+  /\b(ansiet\w*|ansiedad|ansios\w*|atac(s)? de panic|ataques? de panico)\b/,
+  /\b(depress\w*|depresi\w*|deprimi\w*)\b/,
+  /\b(trastorn\w* alimentari\w*|trastornos? alimentari\w*|anorexi\w*|bulimi\w*|no menjar|no menjo|no comer|no como nada)\b/,
+  /\b(violencia|amenac\w*|amenaz\w*|por de tornar|miedo de volver|tinc molta por|tengo mucho miedo)\b/,
 ];
 
 export function classifyAiRisk(message: string): AiRiskLevel {

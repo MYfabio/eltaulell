@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDemoViewer } from "@/lib/demo-auth";
 import { completeGoogleAuthorization } from "@/lib/google";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 function publicOrigin(request: NextRequest) {
   const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
@@ -13,6 +14,7 @@ function publicOrigin(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.redirect(new URL("/acces", publicOrigin(request)));
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");
   const cookieState = request.cookies.get("eltaulell_google_oauth_state")?.value;

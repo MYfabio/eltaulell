@@ -9,6 +9,7 @@ import {
 import { getDemoViewer } from "@/lib/demo-auth";
 import { ObjectStorageConfigurationError } from "@/lib/object-storage";
 import { can, PERMISSIONS } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
 
   if (!can(viewer, PERMISSIONS.CREATE_ATTACHMENT)) {
     return NextResponse.json(
@@ -128,6 +130,7 @@ export async function DELETE(request: Request) {
   if (!viewer) {
     return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
   }
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.DELETE_ATTACHMENT)) {
     return NextResponse.json(
       { error: "Només tutoria i coordinació poden eliminar fitxers." },

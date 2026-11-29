@@ -8,6 +8,7 @@ import {
   revokeGroupInvite,
 } from "@/lib/group-invites";
 import { can, PERMISSIONS } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const createInviteSchema = z.object({
   groupId: z.string().min(1),
@@ -43,6 +44,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await authorizedViewer();
   if ("error" in auth) return auth.error;
+  if (isReadOnlyDemo(auth.viewer)) return demoReadOnlyResponse();
 
   const parsed = createInviteSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -69,6 +71,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const auth = await authorizedViewer();
   if ("error" in auth) return auth.error;
+  if (isReadOnlyDemo(auth.viewer)) return demoReadOnlyResponse();
   const inviteId = request.nextUrl.searchParams.get("inviteId");
   if (!inviteId) return NextResponse.json({ error: "Falta la invitació." }, { status: 400 });
 

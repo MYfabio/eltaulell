@@ -67,8 +67,8 @@ function PersonRow({ person, groups }: { person: AdminPerson; groups: AdminGroup
       return;
     }
     const body = await response.json();
-    setActivationLink(new URL(body.activationPath, window.location.origin).toString());
-    setMessage("Enllaç d'accés preparat.");
+    if (body.activationPath) setActivationLink(new URL(body.activationPath, window.location.origin).toString());
+    setMessage(body.activationPath ? "Enllaç d'accés preparat." : body.message);
     setStatus("INVITED");
     setBusy(false);
     router.refresh();
@@ -162,8 +162,8 @@ function PersonForm({ groups }: { groups: AdminGroup[] }) {
     const body = await response.json();
     formElement.reset();
     setRole("TUTOR");
-    setActivationLink(new URL(body.activationPath, window.location.origin).toString());
-    setMessage("Persona afegida. Copia i envia-li l'enllaç d'activació.");
+    if (body.activationPath) setActivationLink(new URL(body.activationPath, window.location.origin).toString());
+    setMessage(body.activationPath ? "Persona afegida. Copia i envia-li l'enllaç d'activació." : `Persona afegida. ${body.message}`);
     setBusy(false);
     router.refresh();
   }
@@ -189,7 +189,7 @@ function PersonForm({ groups }: { groups: AdminGroup[] }) {
       <button className="admin-submit" disabled={busy || (role !== "COORDINATOR" && !groups.length)} type="submit">
         {busy ? "Afegint…" : "Afegir persona"}
       </button>
-      {message && <p className={activationLink ? "form-success" : "form-error"}>{message}</p>}
+      {message && <p className={activationLink || message.startsWith("Persona afegida.") ? "form-success" : "form-error"}>{message}</p>}
       {activationLink && (
         <div className="activation-link-result">
           <input aria-label="Enllaç d'activació" readOnly value={activationLink} />

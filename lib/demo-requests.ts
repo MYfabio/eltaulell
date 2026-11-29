@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ensureDemoSchoolData } from "@/lib/admin";
-import { issueAccountInvitation } from "@/lib/account-auth";
+import { activationLinkAccess, issueAccountInvitation } from "@/lib/account-auth";
 import { db } from "@/lib/db";
 import { DEMO_VIEWERS, type DemoRole } from "@/lib/demo-auth";
 
@@ -98,7 +98,7 @@ export async function issueDemoRequestInvitation(requestId: string) {
   return db.$transaction(async (transaction) => {
     const user = await transaction.user.upsert({
       where: { email: request.email.toLowerCase() },
-      update: { name: request.name },
+      update: {},
       create: { name: request.name, email: request.email.toLowerCase() },
     });
     const existingMembership = await transaction.schoolMembership.findUnique({
@@ -152,7 +152,10 @@ export async function issueDemoRequestInvitation(requestId: string) {
       },
     });
 
+    const link = await activationLinkAccess(transaction, { userId: user.id, schoolId: school.id });
+
     return {
+      link,
       activationPath: `/activar?token=${encodeURIComponent(invitation.token)}`,
       expiresAt: invitation.expiresAt.toISOString(),
       recipient: request.email,

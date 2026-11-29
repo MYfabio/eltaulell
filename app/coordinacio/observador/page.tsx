@@ -105,7 +105,8 @@ export default async function ObserverPage({
           <p>
             Coordinació i tutoria no poden consultar què ha preguntat aquest alumne,
             ni veure respostes o temps d'ús associats al seu nom. Només hi ha analítica
-            anònima del conjunt del grup.
+            anònima del conjunt del grup. Excepció: davant d&apos;una possible urgència s&apos;avisa
+            tutoria i coordinació amb el nom, sense el text.
           </p>
           <ul className="observer-ai-summary">
             <li>

@@ -6,6 +6,7 @@ import {
   readAnonymousQuery,
 } from "@/lib/anonymous-queries";
 import { getDemoViewer } from "@/lib/demo-auth";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const createSchema = z.object({
   groupId: z.string().trim().min(1).max(100),
@@ -36,6 +37,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Revisa el tema i el missatge." }, { status: 400 });
   try {

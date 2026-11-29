@@ -5,6 +5,7 @@ import { getDemoViewer } from "@/lib/demo-auth";
 import { db } from "@/lib/db";
 import { dominiDe, enviarAvis, rolComu } from "@/lib/avisos";
 import { can, PERMISSIONS, type AppRole } from "@/lib/permissions";
+import { demoReadOnlyResponse, isReadOnlyDemo } from "@/lib/demo-readonly";
 
 const updatePersonSchema = z.object({
   role: z.enum(["COORDINATOR", "TUTOR", "DELEGATE", "STUDENT"]),
@@ -26,6 +27,7 @@ export async function PATCH(
 ) {
   const viewer = await getDemoViewer();
   if (!viewer) return NextResponse.json({ error: "Cal iniciar sessió." }, { status: 401 });
+  if (isReadOnlyDemo(viewer)) return demoReadOnlyResponse();
   if (!can(viewer, PERMISSIONS.MANAGE_USERS)) {
     return NextResponse.json({ error: "No tens permís per gestionar persones." }, { status: 403 });
   }
