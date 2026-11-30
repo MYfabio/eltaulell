@@ -1,5 +1,6 @@
 import "server-only";
 import { avisarFallada, motiuDeExcepcio, motiuDeResposta } from "./ia-fallades";
+import { registrarTokens } from "./ia-tokens";
 
 import { createHash } from "node:crypto";
 import { getViewerAccessContext } from "@/lib/access-control";
@@ -61,6 +62,7 @@ async function callTutorModel(
   input: string,
   riskLevel: "NONE" | "CONCERN",
   safetyIdentifier: string,
+  domini: string | null = null,
 ) {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) throw new Error("OPENAI_API_KEY_NOT_CONFIGURED");
@@ -93,6 +95,9 @@ async function callTutorModel(
     avisarFallada(motiuDeResposta(response.status, code), model);
     throw new Error(code ? `OPENAI_${code}` : `OPENAI_HTTP_${response.status}`);
   }
+  // Tokens per a l'informe d'activitat (entrada sense la part en memòria cau).
+  const us = (payload as { usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } } | null)?.usage;
+  if (us) registrarTokens(model, (us.input_tokens ?? 0) - (us.input_tokens_details?.cached_tokens ?? 0), us.output_tokens ?? 0, domini);
   const answer = extractResponseText(payload);
   if (!answer) {
     avisarFallada("buida", model);
@@ -158,10 +163,12 @@ export async function askAiTutor(viewer: DemoViewer, request: TutorRequest) {
     const context = task
       ? `Context de la tasca: matèria ${task.subject}; títol ${task.title}; estat ${task.status}; data límit ${task.dueAt?.toISOString() || "no indicada"}.\n\n`
       : "";
+    const escola = await db.school.findFirst({ where: { id: access.schoolId }, select: { emailDomain: true } }) as { emailDomain: string | null } | null;
     answer = await callTutorModel(
       `${context}Missatge de l'alumne: ${request.message}`,
       riskLevel,
       hash.slice(0, 64),
+      escola?.emailDomain ?? null,
     );
   }
 

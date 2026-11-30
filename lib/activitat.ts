@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { construirDominis, hiHaActivitat, horesTancades, type Domini, type FilaActius } from "./activitat-xifres";
+import { construirDominis, hiHaActivitat, horesTancades, type Domini, type FilaActius, type FilaIA } from "./activitat-xifres";
 
 /**
  * Informe d'activitat cap a aulaia.cat (docs/informe-activitat.md d'aulaia-cat):
@@ -36,6 +36,8 @@ export const CONSULTA_ACTIUS = `
   FROM accions a LEFT JOIN "School" sc ON sc.id = a.escola
   GROUP BY 1`;
 
+export const CONSULTA_TOKENS = `SELECT domini, model, sum(entrada)::bigint AS entrada, sum(sortida)::bigint AS sortida FROM ia_tokens_hora WHERE hora = $1 GROUP BY 1, 2`;
+
 type Consulta = (sql: string, ...params: unknown[]) => Promise<unknown>;
 
 export async function xifresDeLHora(consulta: Consulta, inici: Date): Promise<Domini[]> {
@@ -49,7 +51,9 @@ export async function xifresDeLHora(consulta: Consulta, inici: Date): Promise<Do
     f.actiusDia += Number(r.dia);
     perDomini.set(domini, f);
   }
-  return construirDominis([...perDomini.values()], []);
+  const tokens = (await consulta(CONSULTA_TOKENS, inici)) as { domini: string; model: string; entrada: bigint | number | string; sortida: bigint | number | string }[];
+  const ia: FilaIA[] = tokens.map((t) => ({ domini: t.domini, model: t.model, entrada: Number(t.entrada), sortida: Number(t.sortida) }));
+  return construirDominis([...perDomini.values()], ia);
 }
 
 /** `inici`: inici d'una hora ja tancada. No llança mai. */
@@ -87,6 +91,9 @@ export function iniciarInformeActivitat() {
       if ((await enviarInformeActivitat(hora)) !== "error") fetes.add(hora.getTime());
     }
     for (const t of fetes) if (Date.now() - t > 6 * HORA_MS) fetes.delete(t);
+    // Les xifres de tokens només calen uns dies: més enllà de 40, fora.
+    const prisma = db as unknown as { $executeRawUnsafe: (sql: string) => Promise<unknown> };
+    if (process.env.ELTAULELL_LOCAL_PREVIEW !== "1") void prisma.$executeRawUnsafe("DELETE FROM ia_tokens_hora WHERE hora < now() - interval '40 days'").catch(() => undefined);
   };
   setTimeout(() => void tic(), 60_000).unref?.();
   setInterval(() => void tic(), 10 * 60_000).unref?.();

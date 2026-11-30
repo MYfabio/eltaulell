@@ -731,3 +731,15 @@ model SystemErrorLog {
   @@index([schoolId, createdAt])
   @@index([code, createdAt])
 }
+
+/// Tokens d'IA per hora, domini i model (informe d'activitat d'aulaia.cat). Només xifres.
+model IaTokensHora {
+  hora    DateTime @db.Timestamptz(3)
+  domini  String   @default("altres")
+  model   String
+  entrada BigInt   @default(0)
+  sortida BigInt   @default(0)
+
+  @@id([hora, domini, model])
+  @@map("ia_tokens_hora")
+}
